@@ -35,6 +35,7 @@ import type {
   TargetRole,
 } from "@/lib/types";
 import { cn } from "@/lib/cn";
+import { apiErrorFromResponse, formatClientApiError } from "@/lib/client-api-error";
 
 const steps: Array<{ id: StepId; label: string; kicker: string }> = [
   { id: "target", label: "目标岗位", kicker: "步骤 01" },
@@ -272,6 +273,12 @@ const detectAssistInputKind = (stepId: StepId, value: string): AssistInputKind =
   }
 
   return "question";
+};
+
+
+const stripApiMeta = <T extends Record<string, unknown>>(payload: T): Omit<T, "request_id"> => {
+  const { request_id: _requestId, ...data } = payload;
+  return data;
 };
 
 const getCurrentFieldValues = (
@@ -545,8 +552,8 @@ function ResumeStudioContent({
         }),
       });
 
-      if (!response.ok) throw new Error(`请求失败 (${response.status})`);
-      if (!response.body) throw new Error("无响应体");
+      if (!response.ok) throw await apiErrorFromResponse(response, "\u0041\u0049 \u52a9\u624b\u8bf7\u6c42\u5931\u8d25");
+      if (!response.body) throw new Error("\u0041\u0049 \u52a9\u624b\u65e0\u54cd\u5e94\u4f53");
 
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
@@ -609,12 +616,13 @@ function ResumeStudioContent({
       saveChatHistory(finalHistory);
       syncChatHistoryToSupabase(finalHistory);
 
-    } catch {
+    } catch (err) {
+      const message = formatClientApiError(err, "\u0041\u0049 \u52a9\u624b\u8bf7\u6c42\u5931\u8d25\uff0c\u8bf7\u68c0\u67e5\u7f51\u7edc\u6216 \u0041\u0049 \u670d\u52a1\u914d\u7f6e\u540e\u91cd\u8bd5\u3002");
       setChatMessages((prev) => [
         ...prev.slice(0, -1),
-        { role: "assistant", content: "请求失败，请检查网络或 AI 服务配置后重试。", ts: Date.now() },
+        { role: "assistant", content: message, ts: Date.now() },
       ]);
-      setStatus("AI 助手请求失败");
+      setStatus(message);
     } finally {
       setIsChatLoading(false);
       setIsStreaming(false);
@@ -636,9 +644,9 @@ function ResumeStudioContent({
         }),
       });
 
-      if (!parsedResponse.ok) throw new Error("角色解析失败");
+      if (!parsedResponse.ok) throw await apiErrorFromResponse(parsedResponse, "\u89d2\u8272\u89e3\u6790\u5931\u8d25");
 
-      const parsedRole = await parsedResponse.json();
+      const parsedRole = stripApiMeta(await parsedResponse.json());
 
       const response = await fetch("/api/resume-generate", {
         method: "POST",
@@ -649,16 +657,16 @@ function ResumeStudioContent({
         }),
       });
 
-      if (!response.ok) throw new Error("生成失败");
+      if (!response.ok) throw await apiErrorFromResponse(response, "\u751f\u6210\u5931\u8d25");
 
-      const generated = await response.json();
+      const generated = stripApiMeta(await response.json());
 
       setDraft(hydrateDraft(generated));
       setMode("edit");
       setSelectedBlockId("summary");
       setStatus("简历已生成。你可以继续逐块润色，或直接导出 PDF。");
-    } catch {
-      setStatus("生成失败，请重试。");
+    } catch (err) {
+      setStatus(formatClientApiError(err, "\u751f\u6210\u5931\u8d25\uff0c\u8bf7\u91cd\u8bd5\u3002"));
     } finally {
       setIsGenerating(false);
     }
@@ -698,9 +706,9 @@ function ResumeStudioContent({
         }),
       });
 
-      if (!rewriteResponse.ok) throw new Error("改写失败");
+      if (!rewriteResponse.ok) throw await apiErrorFromResponse(rewriteResponse, "\u6539\u5199\u5931\u8d25");
 
-      const payload = await rewriteResponse.json();
+      const payload = stripApiMeta(await rewriteResponse.json());
 
       if (selectedBlockId === "summary") {
         setDraft((current) => ({
@@ -727,8 +735,8 @@ function ResumeStudioContent({
       }
 
       setStatus("已应用改写结果。");
-    } catch {
-      setStatus("改写失败，请重试。");
+    } catch (err) {
+      setStatus(formatClientApiError(err, "\u6539\u5199\u5931\u8d25\uff0c\u8bf7\u91cd\u8bd5\u3002"));
     } finally {
       setIsRewriting(false);
     }
@@ -744,8 +752,8 @@ function ResumeStudioContent({
     });
 
     if (!response.ok) {
-      const error = await response.json();
-      setStatus(error.message ?? "导出失败。");
+      const error = await apiErrorFromResponse(response, "\u5bfc\u51fa\u5931\u8d25\u3002");
+      setStatus(formatClientApiError(error, "\u5bfc\u51fa\u5931\u8d25\u3002"));
       return;
     }
 
@@ -1445,7 +1453,7 @@ function ResumeStudioContent({
                   try {
                     const res = await fetch("/api/test-connection", { method: "POST" });
                     const data = await res.json();
-                    setStatus(data.ok ? "连接成功" : `连接失败: ${data.error}`);
+                    setStatus(res.ok && data.ok ? "\u8fde\u63a5\u6210\u529f" : `\u8fde\u63a5\u5931\u8d25: ${data.message || data.error || "\u8bf7\u68c0\u67e5 AI \u670d\u52a1\u914d\u7f6e"}`);
                   } catch {
                     setStatus("连接测试失败");
                   } finally {

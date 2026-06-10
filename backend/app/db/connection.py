@@ -28,6 +28,8 @@ def database_url() -> str:
 
 
 def using_postgres() -> bool:
+    if os.getenv("FORCE_SQLITE", "").strip().lower() in {"1", "true", "yes", "on"}:
+        return False
     url = database_url().lower()
     return url.startswith("postgres://") or url.startswith("postgresql://")
 

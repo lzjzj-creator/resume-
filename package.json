@@ -8,7 +8,14 @@
     "dev:generator": "npm -w apps/resume-generator run dev",
     "dev:landing": "npm -w apps/landing-page run dev",
     "build": "turbo build",
-    "clean": "turbo clean"
+    "clean": "turbo clean",
+    "verify": "powershell -ExecutionPolicy Bypass -File scripts/verify.ps1",
+    "health": "powershell -ExecutionPolicy Bypass -File scripts/health-check.ps1",
+    "smoke": "powershell -ExecutionPolicy Bypass -File scripts/smoke.ps1",
+    "sync:landing-config": "python scripts/sync-landing-config.py",
+    "check:landing-config": "python scripts/sync-landing-config.py --check",
+    "predev": "npm run sync:landing-config",
+    "prebuild": "npm run sync:landing-config"
   },
   "workspaces": [
     "apps/*"

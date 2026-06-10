@@ -20,19 +20,24 @@ const apiKey = process.env.OPENAI_API_KEY;
 const baseUrl =
   process.env.OPENAI_BASE_URL ?? "https://dashscope.aliyuncs.com/compatible-mode/v1";
 const model = process.env.OPENAI_MODEL ?? "qwen3-omni-flash";
+const requestTimeoutMs = Number(process.env.OPENAI_TIMEOUT_MS || "8000");
 
 const getJsonFromContent = async <T>(
   prompt: string,
   fallback: T,
   validate?: (payload: unknown) => T | null,
 ): Promise<T> => {
-  if (!apiKey) {
+  if (!apiKey || process.env.OFFERLAB_FORCE_HEURISTIC === "1") {
     return fallback;
   }
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), requestTimeoutMs);
 
   try {
     const response = await fetch(`${baseUrl}/chat/completions`, {
       method: "POST",
+      signal: controller.signal,
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${apiKey}`,
@@ -76,6 +81,8 @@ const getJsonFromContent = async <T>(
     return fallback;
   } catch {
     return fallback;
+  } finally {
+    clearTimeout(timeout);
   }
 };
 

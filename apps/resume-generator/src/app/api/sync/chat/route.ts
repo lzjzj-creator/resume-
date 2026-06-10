@@ -1,10 +1,21 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
+import { jsonError, jsonOk } from "@/lib/api-error";
 import { supabase } from "@/lib/supabase";
 
 export async function GET(request: NextRequest) {
   const deviceId = request.nextUrl.searchParams.get("device_id");
   if (!deviceId) {
-    return NextResponse.json({ error: "device_id is required" }, { status: 400 });
+    return jsonError(
+      {
+        status: 400,
+        code: "DEVICE_ID_REQUIRED",
+        stage: "sync_chat_get",
+        message: "device_id is required",
+        detail: "缺少查询参数 device_id。",
+        retryable: false,
+      },
+      request,
+    );
   }
 
   const { data, error } = await supabase
@@ -14,19 +25,73 @@ export async function GET(request: NextRequest) {
 
   if (error) {
     console.warn("sync/chat GET error:", error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return jsonError(
+      {
+        status: 500,
+        code: "CHAT_SYNC_READ_FAILED",
+        stage: "sync_chat_get",
+        message: "读取聊天记录失败",
+        detail: error.message,
+        retryable: true,
+      },
+      request,
+    );
   }
 
   const history: Record<string, unknown[]> = {};
-  for (const row of data ?? []) {
+  for (const row of data || []) {
     history[row.step_id] = row.messages;
   }
 
-  return NextResponse.json({ history });
+  return jsonOk({ history }, request);
 }
 
 export async function PUT(request: NextRequest) {
-  const { device_id, history } = await request.json();
+  let payload: { device_id?: string; history?: Record<string, unknown[]> };
+  try {
+    payload = await request.json();
+  } catch (err) {
+    return jsonError(
+      {
+        status: 400,
+        code: "INVALID_JSON",
+        stage: "sync_chat_put",
+        message: "请求体不是合法 JSON",
+        detail: err instanceof Error ? err.message : String(err),
+        retryable: false,
+      },
+      request,
+    );
+  }
+
+  const { device_id, history } = payload;
+  if (!device_id) {
+    return jsonError(
+      {
+        status: 400,
+        code: "DEVICE_ID_REQUIRED",
+        stage: "sync_chat_put",
+        message: "device_id is required",
+        detail: "缺少请求字段 device_id。",
+        retryable: false,
+      },
+      request,
+    );
+  }
+
+  if (!history || typeof history !== "object") {
+    return jsonError(
+      {
+        status: 400,
+        code: "CHAT_HISTORY_REQUIRED",
+        stage: "sync_chat_put",
+        message: "history is required",
+        detail: "缺少请求字段 history。",
+        retryable: false,
+      },
+      request,
+    );
+  }
 
   const rows = Object.entries(history).map(([step_id, messages]) => ({
     device_id,
@@ -41,8 +106,18 @@ export async function PUT(request: NextRequest) {
 
   if (error) {
     console.warn("sync/chat PUT error:", error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return jsonError(
+      {
+        status: 500,
+        code: "CHAT_SYNC_WRITE_FAILED",
+        stage: "sync_chat_put",
+        message: "保存聊天记录失败",
+        detail: error.message,
+        retryable: true,
+      },
+      request,
+    );
   }
 
-  return NextResponse.json({ ok: true });
+  return jsonOk({ ok: true }, request);
 }

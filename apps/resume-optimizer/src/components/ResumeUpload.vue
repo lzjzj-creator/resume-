@@ -34,7 +34,7 @@
       />
       <header class="topbar">
         <div>
-          <p class="eyebrow">AI Job Search Assistant 路 SiliconFlow</p>
+          <p class="eyebrow">AI Job Search Assistant / SiliconFlow</p>
           <h1>{{ pageTitle }}</h1>
           <p>{{ pageSubtitle }}</p>
         </div>
@@ -95,12 +95,12 @@
               <small>先理解岗位要求、关键词和硬性条件。</small>
             </button>
             <button class="journey-card" type="button" @click="currentPage = 'diagnosis'">
-              <span class="journey-icon">✓</span>
+              <span class="journey-icon">OK</span>
               <strong>简历诊断</strong>
               <small>上传简历并完成岗位适配度分析。</small>
             </button>
             <button class="journey-card journey-card--primary" type="button" @click="openOptimizeEntry">
-              <span class="journey-icon">✎</span>
+              <span class="journey-icon">EDIT</span>
               <strong>简历优化</strong>
               <small>{{ optimizeEntryHint }}</small>
             </button>
@@ -110,17 +110,17 @@
               <small>把优化后的内容整理成正式投递版简历。</small>
             </button>
             <button class="journey-card" type="button" @click="currentPage = 'delivery'">
-              <span class="journey-icon">↗</span>
+              <span class="journey-icon">GO</span>
               <strong>投递建议</strong>
               <small>判断要不要投、优先投哪里、怎么投。</small>
             </button>
             <button class="journey-card" type="button" @click="currentPage = 'planning'">
-              <span class="journey-icon">◎</span>
+              <span class="journey-icon">PLAN</span>
               <strong>职业规划</strong>
               <small>面向大一大二，补全成长路径和行动计划。</small>
             </button>
             <button class="journey-card" type="button" @click="currentPage = 'interview'">
-              <span class="journey-icon">?</span>
+              <span class="journey-icon">QA</span>
               <strong>面试准备</strong>
               <small>围绕岗位和简历生成模拟问题与答题框架。</small>
             </button>
@@ -182,6 +182,7 @@
           <p v-if="careerAutofillMessage" class="form-note">{{ careerAutofillMessage }}</p>
           <p class="form-note">{{ careerPlanLoading ? "正在生成职业方向、行动计划和作品集建议..." : careerPlanMessage || "填写背景后即可生成职业行动计划。" }}</p>
           <p v-if="careerPlanIssue" class="alert">失败阶段：{{ careerPlanIssue.stage }}。{{ careerPlanIssue.message }}</p>
+          <p v-if="formatIssueDiagnostic(careerPlanIssue)" class="form-note">排障信息：{{ formatIssueDiagnostic(careerPlanIssue) }}</p>
           <p v-if="careerPlanIssue?.retryable" class="form-note">可恢复操作：重新点击“生成职业行动计划”即可重试。</p>
         </article>
 
@@ -287,6 +288,7 @@
           </button>
           <p class="form-note">{{ diagnosisSummary }}</p>
           <p v-if="diagnosisIssue" class="alert">本次诊断未完成，请查看下方“学生视角诊断”中的具体原因。</p>
+          <p v-if="formatIssueDiagnostic(diagnosisIssue)" class="form-note">排障信息：{{ formatIssueDiagnostic(diagnosisIssue) }}</p>
           <p v-if="diagnosisIssue?.retryable" class="form-note">可恢复操作：重新诊断，或重新上传简历后再试。</p>
           <div v-if="selectedCandidate" class="action-row">
             <button class="secondary-btn" type="button" :disabled="processing" @click="processQueue">
@@ -366,6 +368,9 @@
               <p v-if="selectedCandidate.phase === 'error'" class="alert">
                 失败阶段：{{ selectedCandidate.errorStage || "诊断流程" }}。{{ selectedCandidate.error }}
               </p>
+              <p v-if="formatCandidateDiagnostic(selectedCandidate)" class="form-note">
+                排障信息：{{ formatCandidateDiagnostic(selectedCandidate) }}
+              </p>
               <p v-if="selectedCandidate.phase === 'error' && selectedCandidate.errorAction" class="form-note">
                 恢复建议：{{ selectedCandidate.errorAction }}
               </p>
@@ -405,6 +410,7 @@
           <p class="form-note">{{ optimizeHintText }}</p>
           <p class="form-note">{{ templateMessage }}</p>
           <p v-if="optimizeIssue" class="alert">失败阶段：{{ optimizeIssue.stage }}。{{ optimizeIssue.message }}</p>
+          <p v-if="formatIssueDiagnostic(optimizeIssue)" class="form-note">排障信息：{{ formatIssueDiagnostic(optimizeIssue) }}</p>
           <p v-if="optimizeIssue?.retryable" class="form-note">可恢复操作：检查前置条件后重新点击生成。</p>
         </article>
 
@@ -1103,6 +1109,10 @@ type FlowIssue = {
   stage: string;
   message: string;
   retryable: boolean;
+  code?: string;
+  requestId?: string;
+  endpoint?: string;
+  status?: number;
 };
 
 type TemplatePreset = ResumeTemplateSummary & {
@@ -1139,19 +1149,21 @@ type Candidate = {
   errorAction: string;
   retryable: boolean;
   requestEndpoint: string;
+  errorCode: string;
+  requestId: string;
   lastUpdatedAt: number | null;
 };
 
 const pages: Array<{ key: PageKey; label: string; icon: string; subtitle: string }> = [
-  { key: "dashboard", label: "工作台", icon: "⌂", subtitle: "大学生求职全流程入口。" },
+  { key: "dashboard", label: "工作台", icon: "HOME", subtitle: "大学生求职全流程入口。" },
   { key: "job", label: "岗位解析", icon: "JD", subtitle: "解析岗位 JD，提取硬性要求、加分项和关键词。" },
-  { key: "diagnosis", label: "简历诊断", icon: "✓", subtitle: "判断我适不适合这个岗位、哪里不够、要不要投。" },
-  { key: "optimize", label: "简历优化", icon: "✎", subtitle: "把已有经历表达得更贴近岗位，不虚构事实。" },
+  { key: "diagnosis", label: "简历诊断", icon: "OK", subtitle: "判断我适不适合这个岗位、哪里不够、要不要投。" },
+  { key: "optimize", label: "简历优化", icon: "EDIT", subtitle: "把已有经历表达得更贴近岗位，不虚构事实。" },
   { key: "template", label: "简历排版", icon: "A4", subtitle: "选择正式模板，预览 ATS 友好 A4 简历并导出 PDF。" },
-  { key: "delivery", label: "投递建议", icon: "↗", subtitle: "生成投递优先级、投递话术和简历版本建议。" },
-  { key: "planning", label: "职业规划", icon: "◎", subtitle: "填写专业、年级、技能和目标方向，生成岗位方向与行动计划。" },
-  { key: "interview", label: "面试准备", icon: "?", subtitle: "生成岗位相关问题、简历追问和回答建议。" },
-  { key: "analytics", label: "数据分析", icon: "▥", subtitle: "仅展示带来源的数据分析。" },
+  { key: "delivery", label: "投递建议", icon: "GO", subtitle: "生成投递优先级、投递话术和简历版本建议。" },
+  { key: "planning", label: "职业规划", icon: "PLAN", subtitle: "填写专业、年级、技能和目标方向，生成岗位方向与行动计划。" },
+  { key: "interview", label: "面试准备", icon: "QA", subtitle: "生成岗位相关问题、简历追问和回答建议。" },
+  { key: "analytics", label: "数据分析", icon: "DATA", subtitle: "仅展示带来源的数据分析。" },
 ];
 
 const currentPage = ref<PageKey>("dashboard");
@@ -1853,6 +1865,9 @@ async function processQueue() {
           stage: candidate.errorStage || "诊断流程",
           message: candidate.error,
           retryable: candidate.retryable,
+          code: candidate.errorCode || undefined,
+          requestId: candidate.requestId || undefined,
+          endpoint: candidate.requestEndpoint || undefined,
         };
       }
     }
@@ -1972,6 +1987,8 @@ function createCandidate(file: File): Candidate {
     errorAction: "",
     retryable: true,
     requestEndpoint: "",
+    errorCode: "",
+    requestId: "",
     lastUpdatedAt: null,
   };
 }
@@ -2007,6 +2024,8 @@ function setCandidatePhase(candidate: Candidate, phase: DiagnosisPhase, progress
     candidate.errorStage = "";
     candidate.errorAction = "";
     candidate.requestEndpoint = "";
+    candidate.errorCode = "";
+    candidate.requestId = "";
   }
 }
 
@@ -2054,6 +2073,8 @@ function applyDiagnosisError(candidate: Candidate, err: unknown) {
   if (err instanceof ApiRequestError) {
     candidate.errorStage = err.stage || (previousPhase === "parsing" ? "简历解析" : "岗位匹配");
     candidate.requestEndpoint = err.endpoint;
+    candidate.errorCode = err.code || "";
+    candidate.requestId = err.requestId || "";
     candidate.retryable = err.retryable;
 
     if (err.isTimeout) {
@@ -2073,12 +2094,35 @@ function applyDiagnosisError(candidate: Candidate, err: unknown) {
   candidate.errorAction = "可以重新诊断；如果问题持续，建议重新上传简历后再试。";
 }
 
+function formatIssueDiagnostic(issue: FlowIssue | null) {
+  if (!issue) return "";
+  return [
+    issue.code ? `code=${issue.code}` : "",
+    issue.requestId ? `request_id=${issue.requestId}` : "",
+    issue.endpoint ? `endpoint=${issue.endpoint}` : "",
+    issue.status ? `status=${issue.status}` : "",
+  ].filter(Boolean).join(" / ");
+}
+
+function formatCandidateDiagnostic(candidate: Candidate | null) {
+  if (!candidate) return "";
+  return [
+    candidate.errorCode ? `code=${candidate.errorCode}` : "",
+    candidate.requestId ? `request_id=${candidate.requestId}` : "",
+    candidate.requestEndpoint ? `endpoint=${candidate.requestEndpoint}` : "",
+  ].filter(Boolean).join(" / ");
+}
+
 function createFlowIssue(err: unknown, stage: string, fallbackMessage: string): FlowIssue {
   if (err instanceof ApiRequestError) {
     return {
       stage: err.stage || stage,
       message: err.message || fallbackMessage,
-      retryable: true,
+      retryable: err.retryable,
+      code: err.code,
+      requestId: err.requestId,
+      endpoint: err.endpoint,
+      status: err.status,
     };
   }
 
@@ -2689,7 +2733,7 @@ function applyLabel(score: number) {
   if (!score) return "--";
   if (score >= 85) return "优先投";
   if (score >= 70) return "值得投";
-  if (score >= 55) return "淇敼鍚庢姇";
+  if (score >= 55) return "\u4fee\u6539\u540e\u6295";
   return "先不投";
 }
 

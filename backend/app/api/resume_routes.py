@@ -1,4 +1,4 @@
-﻿import asyncio
+import asyncio
 import logging
 import os
 import time
@@ -10,6 +10,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
 
+from app.core.errors import error_payload as core_error_payload, raise_api_error
 from app.db.repo import ResumeRepo
 from app.services.career_flow import (
     fallback_career_plan,
@@ -236,11 +237,17 @@ class MatchResponse(BaseModel):
 
 
 def _error_payload(stage: str, message: str, detail: Any, retryable: bool = True) -> Dict[str, Any]:
-    return {"stage": stage, "message": message, "detail": detail, "retryable": retryable}
+    return core_error_payload(
+        status_code=500 if retryable else 400,
+        stage=stage,
+        message=message,
+        detail=detail,
+        retryable=retryable,
+    )
 
 
 def _raise_api_error(status_code: int, stage: str, message: str, detail: Any, retryable: bool = True) -> None:
-    raise HTTPException(status_code=status_code, detail=_error_payload(stage, message, detail, retryable))
+    raise_api_error(status_code, stage, message, detail, retryable)
 
 
 def _log_stage(route: str, stage: str, started_at: float, **fields: Any) -> None:

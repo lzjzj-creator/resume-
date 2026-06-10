@@ -43,8 +43,10 @@ function currentUserHeaders(roleOverride?: UserRole) {
 type ApiErrorInfo = {
   message: string;
   stage?: string;
+  code?: string;
   detail?: unknown;
   retryable?: boolean;
+  requestId?: string;
 };
 
 export class ApiRequestError extends Error {
@@ -55,6 +57,8 @@ export class ApiRequestError extends Error {
   detail?: unknown;
   retryable: boolean;
   status?: number;
+  code?: string;
+  requestId?: string;
 
   constructor(
     message: string,
@@ -66,6 +70,8 @@ export class ApiRequestError extends Error {
       detail?: unknown;
       retryable?: boolean;
       status?: number;
+      code?: string;
+      requestId?: string;
     },
   ) {
     super(message);
@@ -77,28 +83,45 @@ export class ApiRequestError extends Error {
     this.detail = options.detail;
     this.retryable = options.retryable ?? true;
     this.status = options.status;
+    this.code = options.code;
+    this.requestId = options.requestId;
   }
 }
 
 async function readError(resp: Response): Promise<ApiErrorInfo> {
   const text = await resp.text().catch(() => "");
-  if (!text) return { message: resp.statusText };
+  const headerRequestId = resp.headers.get("X-Request-ID") || resp.headers.get("X-Correlation-ID") || undefined;
+  if (!text) return { message: resp.statusText, requestId: headerRequestId };
 
   try {
-    const parsed = JSON.parse(text);
+    const parsed = JSON.parse(text) as Record<string, unknown>;
+    const topLevelEnvelope = typeof parsed.code === "string" || typeof parsed.request_id === "string" || typeof parsed.stage === "string";
+    if (topLevelEnvelope) {
+      return {
+        message: String(parsed.message || parsed.detail || resp.statusText),
+        stage: typeof parsed.stage === "string" ? parsed.stage : undefined,
+        code: typeof parsed.code === "string" ? parsed.code : undefined,
+        detail: parsed.detail,
+        retryable: typeof parsed.retryable === "boolean" ? parsed.retryable : resp.status >= 500,
+        requestId: typeof parsed.request_id === "string" ? parsed.request_id : headerRequestId,
+      };
+    }
+
     const detail = parsed.detail;
     if (detail && typeof detail === "object") {
       const payload = detail as Record<string, unknown>;
       return {
         message: String(payload.message || parsed.message || resp.statusText),
         stage: typeof payload.stage === "string" ? payload.stage : undefined,
+        code: typeof payload.code === "string" ? payload.code : undefined,
         detail: payload.detail,
         retryable: typeof payload.retryable === "boolean" ? payload.retryable : true,
+        requestId: typeof payload.request_id === "string" ? payload.request_id : headerRequestId,
       };
     }
-    return { message: String(detail || parsed.message || text) };
+    return { message: String(detail || parsed.message || text), requestId: headerRequestId };
   } catch {
-    return { message: text };
+    return { message: text, requestId: headerRequestId };
   }
 }
 
@@ -169,6 +192,8 @@ async function buildApiHttpError(resp: Response, endpoint: string, stage: string
     detail: reason.detail,
     retryable: reason.retryable,
     status: resp.status,
+    code: reason.code,
+    requestId: reason.requestId,
   });
 }
 
