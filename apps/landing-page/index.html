@@ -1,0 +1,276 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>简历求职工作台</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700;800&family=Noto+Sans+SC:wght@400;500;700;800&display=swap" rel="stylesheet" />
+<script>
+  const DEFAULT_PLATFORM_CONFIG = {
+    platformHealthUrl: "http://localhost:8000/api/platform/health",
+    services: {
+      optimizer: { name: "\u7b80\u5386\u4f18\u5316\u52a9\u624b", url: "http://localhost:5173", healthKey: "optimizer" },
+      generator: { name: "\u7b80\u5386\u751f\u6210\u52a9\u624b", url: "http://localhost:3000", healthKey: "generator" },
+      radar: { name: "\u6c42\u804c\u96f7\u8fbe", url: "http://localhost:8010", healthKey: "job_radar" }
+    }
+  };
+
+  let platformConfig = DEFAULT_PLATFORM_CONFIG;
+  let SERVICES = platformConfig.services;
+  let PLATFORM_HEALTH_URL = platformConfig.platformHealthUrl;
+
+  function applyPlatformConfig(nextConfig) {
+    platformConfig = nextConfig || DEFAULT_PLATFORM_CONFIG;
+    SERVICES = platformConfig.services || DEFAULT_PLATFORM_CONFIG.services;
+    PLATFORM_HEALTH_URL = platformConfig.platformHealthUrl || DEFAULT_PLATFORM_CONFIG.platformHealthUrl;
+  }
+
+  async function loadPlatformConfig() {
+    try {
+      const response = await fetch("/platform-config.json", { cache: "no-store" });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const payload = await response.json();
+      applyPlatformConfig(payload);
+    } catch (error) {
+      applyPlatformConfig(DEFAULT_PLATFORM_CONFIG);
+      console.warn("platform config fallback:", error);
+    }
+  }
+
+  function serviceUrl(key) {
+    return (SERVICES[key] && SERVICES[key].url) || DEFAULT_PLATFORM_CONFIG.services[key].url;
+  }
+
+  function openProductByKey(key) {
+    window.location.href = serviceUrl(key);
+  }
+
+  function setServiceState(key, status, detail) {
+    const dot = document.querySelector(`[data-service-dot="${key}"]`);
+    const label = document.querySelector(`[data-service-label="${key}"]`);
+    if (!dot || !label) return;
+    const normalized = status === "online" ? "online" : status === "degraded" ? "checking" : "offline";
+    dot.className = `service-dot ${normalized}`;
+    label.textContent = status === "online" ? "\u5728\u7ebf" : status === "degraded" ? "\u964d\u7ea7" : "\u672a\u542f\u52a8";
+    if (detail) label.title = detail;
+  }
+
+  async function refreshServiceStatus() {
+    Object.keys(SERVICES).forEach((key) => setServiceState(key, "degraded", "checking"));
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 2200);
+      const response = await fetch(PLATFORM_HEALTH_URL, { cache: "no-store", signal: controller.signal });
+      clearTimeout(timer);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const payload = await response.json();
+      Object.entries(SERVICES).forEach(([key, service]) => {
+        const item = payload.services && payload.services[service.healthKey];
+        setServiceState(key, item?.status || "offline", item?.error || item?.url || "");
+      });
+    } catch (error) {
+      Object.keys(SERVICES).forEach((key) => setServiceState(key, "offline", String(error)));
+    }
+  }
+
+  window.addEventListener("DOMContentLoaded", async () => {
+    await loadPlatformConfig();
+    await refreshServiceStatus();
+  });
+</script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  * { margin: 0; padding: 0; }
+
+  :root {
+    --bg: #f7f3eb;
+    --ink: #101827;
+    --muted: #69645d;
+    --surface: rgba(255, 255, 255, 0.78);
+    --border: rgba(20, 24, 39, 0.11);
+    --navy: #111c32;
+    --blue: #2d6bff;
+    --teal: #0f9f8d;
+    --orange: #d56b4f;
+    --violet: #7656d8;
+    --shadow: 0 20px 70px rgba(17, 28, 50, 0.12);
+    --font-display: "Bricolage Grotesque", "Noto Sans SC", sans-serif;
+    --font-body: "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    min-height: 100vh;
+    font-family: var(--font-body);
+    color: var(--ink);
+    background:
+      radial-gradient(circle at 15% 8%, rgba(45, 107, 255, 0.14), transparent 28%),
+      radial-gradient(circle at 86% 18%, rgba(213, 107, 79, 0.18), transparent 26%),
+      radial-gradient(circle at 65% 90%, rgba(15, 159, 141, 0.14), transparent 28%),
+      var(--bg);
+    overflow-x: hidden;
+  }
+
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0.24;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.45'/%3E%3C/svg%3E");
+  }
+
+  .page { width: min(1180px, calc(100% - 32px)); margin: 0 auto; padding: 28px 0 34px; position: relative; }
+  .topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 58px; }
+  .brand { display: flex; align-items: center; gap: 12px; font-weight: 800; letter-spacing: -0.02em; }
+  .brand-mark { width: 42px; height: 42px; display: grid; place-items: center; color: white; border-radius: 14px; background: linear-gradient(135deg, var(--navy), #263d68); box-shadow: 0 12px 30px rgba(17, 28, 50, 0.18); }
+  .status { display: inline-flex; align-items: center; gap: 9px; padding: 9px 14px; border: 1px solid var(--border); border-radius: 999px; background: rgba(255, 255, 255, 0.66); color: var(--muted); font-size: 13px; backdrop-filter: blur(14px); }
+  .status i { width: 8px; height: 8px; border-radius: 50%; background: var(--teal); box-shadow: 0 0 0 5px rgba(15, 159, 141, 0.12); }
+  .hero { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(320px, 0.92fr); gap: 42px; align-items: end; margin-bottom: 34px; }
+  .eyebrow { display: inline-flex; align-items: center; gap: 8px; margin-bottom: 18px; padding: 8px 12px; border: 1px solid rgba(213, 107, 79, 0.2); border-radius: 999px; background: rgba(213, 107, 79, 0.08); color: #a94f39; font-size: 13px; font-weight: 700; }
+  .hero h1 { max-width: 780px; font-family: var(--font-display); font-size: clamp(44px, 7vw, 84px); line-height: 0.95; letter-spacing: -0.07em; color: var(--navy); }
+  .hero h1 span { color: var(--orange); }
+  .hero p { margin-top: 24px; max-width: 640px; color: var(--muted); font-size: clamp(16px, 1.8vw, 19px); line-height: 1.9; }
+  .hero-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
+  .primary-btn, .ghost-btn { display: inline-flex; align-items: center; gap: 10px; border: 0; cursor: pointer; text-decoration: none; font: inherit; font-weight: 800; border-radius: 999px; transition: transform 180ms ease, box-shadow 180ms ease, background 180ms ease; }
+  .primary-btn { padding: 14px 21px; color: white; background: var(--navy); box-shadow: 0 16px 34px rgba(17, 28, 50, 0.2); }
+  .ghost-btn { padding: 13px 19px; color: var(--navy); border: 1px solid var(--border); background: rgba(255, 255, 255, 0.55); }
+  .primary-btn:hover, .ghost-btn:hover { transform: translateY(-2px); }
+  .summary-panel { position: relative; padding: 26px; border: 1px solid var(--border); border-radius: 32px; background: rgba(17, 28, 50, 0.93); color: white; overflow: hidden; box-shadow: var(--shadow); }
+  .summary-panel::before { content: ""; position: absolute; width: 260px; height: 260px; right: -90px; top: -90px; border-radius: 50%; background: radial-gradient(circle, rgba(45, 107, 255, 0.46), transparent 68%); }
+  .summary-panel h2 { position: relative; font-family: var(--font-display); font-size: 30px; letter-spacing: -0.04em; margin-bottom: 18px; }
+  .summary-list { position: relative; display: grid; gap: 14px; color: rgba(255, 255, 255, 0.76); line-height: 1.7; font-size: 14px; }
+  .summary-list strong { color: white; }
+  .products-label { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin: 42px 0 16px; }
+  .products-label h2 { font-family: var(--font-display); font-size: 28px; color: var(--navy); letter-spacing: -0.04em; }
+  .products-label p { color: var(--muted); font-size: 14px; }
+  .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+  .card { min-height: 332px; display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 30px; padding: 24px; color: inherit; text-decoration: none; cursor: pointer; background: var(--surface); backdrop-filter: blur(18px); box-shadow: 0 12px 40px rgba(17, 28, 50, 0.08); transition: transform 220ms ease, box-shadow 220ms ease, border-color 220ms ease; position: relative; overflow: hidden; }
+  .card::before { content: ""; position: absolute; inset: auto -30% -45% auto; width: 220px; height: 220px; border-radius: 50%; background: var(--accent-soft); transition: transform 260ms ease; }
+  .card:hover { transform: translateY(-6px); box-shadow: 0 24px 70px rgba(17, 28, 50, 0.14); border-color: rgba(17, 28, 50, 0.22); }
+  .card:hover::before { transform: scale(1.2); }
+  .optimizer { --accent: var(--blue); --accent-soft: rgba(45, 107, 255, 0.14); }
+  .generator { --accent: var(--orange); --accent-soft: rgba(213, 107, 79, 0.15); }
+  .radar { --accent: var(--teal); --accent-soft: rgba(15, 159, 141, 0.17); }
+  .icon { position: relative; width: 48px; height: 48px; display: grid; place-items: center; margin-bottom: 22px; border-radius: 16px; color: white; background: var(--accent); box-shadow: 0 12px 28px color-mix(in srgb, var(--accent) 28%, transparent); }
+  .card-kicker { position: relative; color: var(--accent); font-size: 13px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 8px; }
+  .card h3 { position: relative; font-family: var(--font-display); color: var(--navy); font-size: 28px; line-height: 1.08; letter-spacing: -0.04em; margin-bottom: 12px; }
+  .card p { position: relative; color: var(--muted); font-size: 15px; line-height: 1.75; }
+  .chips { position: relative; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+  .chip { padding: 7px 10px; border-radius: 999px; color: color-mix(in srgb, var(--accent) 82%, #111 18%); background: color-mix(in srgb, var(--accent) 10%, white 90%); font-size: 12px; font-weight: 700; }
+  .card-footer { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: auto; padding-top: 24px; color: var(--navy); font-size: 14px; font-weight: 800; }
+  .arrow { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; color: white; background: var(--navy); transition: transform 180ms ease; }
+  .card:hover .arrow { transform: translateX(4px); }
+  .service-strip { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 20px; }
+  .service-pill { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 18px; background: rgba(255, 255, 255, 0.07); color: rgba(255, 255, 255, 0.76); font-size: 13px; }
+  .service-pill strong { color: white; font-size: 13px; }
+  .service-state { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+  .service-dot { width: 8px; height: 8px; border-radius: 999px; background: #b8b0a6; box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.08); }
+  .service-dot.checking { background: #d89b22; box-shadow: 0 0 0 4px rgba(216, 155, 34, 0.18); }
+  .service-dot.online { background: var(--teal); box-shadow: 0 0 0 4px rgba(15, 159, 141, 0.18); }
+  .service-dot.offline { background: #d45a4f; box-shadow: 0 0 0 4px rgba(212, 90, 79, 0.18); }
+  .radar-banner { margin-top: 18px; display: grid; grid-template-columns: 1fr auto; gap: 18px; align-items: center; padding: 18px 20px; border-radius: 24px; border: 1px solid rgba(15, 159, 141, 0.2); background: linear-gradient(135deg, rgba(15, 159, 141, 0.13), rgba(45, 107, 255, 0.09)); }
+  .radar-banner strong { color: var(--navy); }
+  .radar-banner span { display: block; margin-top: 4px; color: var(--muted); font-size: 14px; line-height: 1.6; }
+  .footer { margin-top: 26px; display: flex; justify-content: space-between; gap: 14px; color: var(--muted); font-size: 13px; }
+  @media (max-width: 940px) { .hero { grid-template-columns: 1fr; } .cards { grid-template-columns: 1fr; } .card { min-height: auto; } }
+  @media (max-width: 620px) { .page { width: min(100% - 22px, 1180px); padding-top: 18px; } .topbar, .products-label, .footer, .radar-banner { align-items: flex-start; flex-direction: column; } .service-strip { grid-template-columns: 1fr; } .hero { margin-bottom: 22px; } .hero h1 { font-size: 42px; } .summary-panel { padding: 22px; border-radius: 24px; } }
+</style>
+</head>
+<body>
+  <main class="page">
+    <header class="topbar">
+      <div class="brand" aria-label="简历求职工作台">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>
+        </div>
+        <span>简历求职工作台</span>
+      </div>
+      <div class="status"><i></i>三大功能已接入 · 一键启动</div>
+    </header>
+
+    <section class="hero" aria-labelledby="hero-title">
+      <div>
+        <div class="eyebrow">面向大学生求职的 AI 工具箱</div>
+        <h1 id="hero-title">从简历到投递，<span>一站式</span>开始。</h1>
+        <p>这里是项目开端界面。你可以优化已有简历、从零生成专业简历，也可以进入独立的 BOSS 直聘求职雷达，搜索岗位、管理候选池并在 dry-run 保护下准备投递动作。</p>
+        <div class="hero-actions">
+          <a class="primary-btn" href="#products">选择功能
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+          </a>
+          <button class="ghost-btn" type="button" onclick="openProductByKey('radar')">直接进入求职雷达</button>
+        </div>
+      </div>
+
+      <aside class="summary-panel" aria-label="平台能力概览">
+        <h2>当前服务状态</h2>
+        <div class="summary-list">
+          <div><strong>入口页</strong>：localhost:3456，统一导航和服务状态展示。</div>
+          <div><strong>主后端</strong>：localhost:8000，提供简历优化、岗位匹配、平台健康聚合。</div>
+          <div><strong>联动检查</strong>：入口页读取 /api/platform/health，所有卡片链接来自统一配置。</div>
+        </div>
+        <div class="service-strip" aria-label="子系统在线状态">
+          <div class="service-pill"><strong>优化助手</strong><span class="service-state"><i class="service-dot checking" data-service-dot="optimizer"></i><span data-service-label="optimizer">检查中</span></span></div>
+          <div class="service-pill"><strong>生成助手</strong><span class="service-state"><i class="service-dot checking" data-service-dot="generator"></i><span data-service-label="generator">检查中</span></span></div>
+          <div class="service-pill"><strong>求职雷达</strong><span class="service-state"><i class="service-dot checking" data-service-dot="radar"></i><span data-service-label="radar">检查中</span></span></div>
+        </div>
+      </aside>
+    </section>
+
+    <section id="products" aria-labelledby="products-title">
+      <div class="products-label">
+        <div>
+          <h2 id="products-title">选择一个独立功能</h2>
+          <p>三张卡片都是同级入口，点击后在当前标签页进入对应服务。</p>
+        </div>
+        <p>运行 .\start.ps1 或双击 start.bat 后使用</p>
+      </div>
+
+      <div class="cards">
+        <article class="card optimizer" role="button" tabindex="0" onclick="openProductByKey('optimizer')" onkeydown="if(event.key==='Enter'||event.key===' ') this.click()">
+          <div class="icon" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg></div>
+          <div class="card-kicker">Resume Optimizer</div>
+          <h3>我有简历，需要优化</h3>
+          <p>上传 PDF / DOCX 简历，调用 AI 分析内容、结构、岗位匹配度与可读性，让已有简历更适合投递。</p>
+          <div class="chips"><span class="chip">简历诊断</span><span class="chip">排版建议</span><span class="chip">岗位匹配</span></div>
+          <div class="card-footer"><span>进入优化助手</span><span class="arrow">→</span></div>
+        </article>
+
+        <article class="card generator" role="button" tabindex="0" onclick="openProductByKey('generator')" onkeydown="if(event.key==='Enter'||event.key===' ') this.click()">
+          <div class="icon" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg></div>
+          <div class="card-kicker">Resume Generator</div>
+          <h3>从零开始，生成简历</h3>
+          <p>没有现成简历也可以通过分步引导录入教育、项目、实习与技能，逐步生成专业简历。</p>
+          <div class="chips"><span class="chip">分步填写</span><span class="chip">模板生成</span><span class="chip">新手友好</span></div>
+          <div class="card-footer"><span>进入生成助手</span><span class="arrow">→</span></div>
+        </article>
+
+        <article class="card radar" role="button" tabindex="0" onclick="openProductByKey('radar')" onkeydown="if(event.key==='Enter'||event.key===' ') this.click()">
+          <div class="icon" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a10 10 0 1 0 10 10"/><path d="M12 6a6 6 0 1 0 6 6"/><circle cx="12" cy="12" r="2"/></svg></div>
+          <div class="card-kicker">Job Radar · BOSS 直聘</div>
+          <h3>求职雷达，主动找岗位</h3>
+          <p>作为独立功能接入项目开端界面。支持岗位搜索、候选池、批量投递准备、HR 会话与自动回复设置。</p>
+          <div class="chips"><span class="chip">岗位搜索</span><span class="chip">dry-run 保护</span><span class="chip">HR 会话</span></div>
+          <div class="card-footer"><span>进入求职雷达</span><span class="arrow">→</span></div>
+        </article>
+      </div>
+
+      <div class="radar-banner">
+        <div>
+          <strong>求职雷达不是隐藏功能。</strong>
+          <span>它现在出现在首页首屏功能区，并且有独立入口、独立服务端口与独立控制台页面。</span>
+        </div>
+        <button class="primary-btn" type="button" onclick="openProductByKey('radar')">打开 localhost:8010</button>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <span>建议使用 .\start.ps1 一键启动全部服务。</span>
+      <span>首次使用求职雷达前请安装 Playwright Firefox：playwright install firefox</span>
+    </footer>
+  </main>
+</body>
+</html>
