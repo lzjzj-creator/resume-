@@ -1,0 +1,9 @@
+fastapi
+uvicorn
+python-multipart
+python-dotenv
+requests
+pymupdf
+playwright
+psycopg2-binary
+httpx2==2.3.0

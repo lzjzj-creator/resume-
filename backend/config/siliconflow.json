@@ -1,0 +1,6 @@
+{
+  "baseUrl": "https://api.siliconflow.cn/v1",
+  "apiKey": "",
+  "apiKeySource": "Set SILICONFLOW_API_KEY in backend/.env or deployment environment; do not commit real keys.",
+  "model": "Qwen/Qwen2.5-72B-Instruct"
+}

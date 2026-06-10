@@ -1,0 +1,20 @@
+{
+  "platformHealthUrl": "http://localhost:8000/api/platform/health",
+  "services": {
+    "optimizer": {
+      "name": "简历优化助手",
+      "url": "http://localhost:5173",
+      "healthKey": "optimizer"
+    },
+    "generator": {
+      "name": "简历生成助手",
+      "url": "http://localhost:3000",
+      "healthKey": "generator"
+    },
+    "radar": {
+      "name": "求职雷达",
+      "url": "http://localhost:8010",
+      "healthKey": "job_radar"
+    }
+  }
+}

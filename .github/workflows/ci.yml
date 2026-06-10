@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: Repository quality gate
+        shell: powershell
+        run: python scripts\quality-gate.py
+
+      - name: Landing config contract
+        shell: powershell
+        run: python scripts\sync-landing-config.py --check
+
+      - name: Environment contract
+        shell: powershell
+        run: python scripts\check-env-contract.py
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Create backend venv and install Python dependencies
+        shell: powershell
+        run: |
+          python -m venv backend\.venv
+          backend\.venv\Scripts\python -m pip install --upgrade pip
+          backend\.venv\Scripts\python -m pip install -r backend\requirements.txt pytest
+          backend\.venv\Scripts\python -m pip install -r apps\job-radar\requirements.txt
+
+      - name: Verify
+        shell: powershell
+        run: npm run verify
